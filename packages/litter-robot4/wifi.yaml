@@ -16,19 +16,12 @@ script:
             id(wifi_status).make_call().set_option(target).perform();
           }
 
+  # Never turn Wi-Fi off: a bumped Connect button (a cat) took a robot offline for good.
+  # Any "Off" from the robot or HA is overwritten with the real state.
   - id: apply_wifi_status
     then:
-      - if:
-          condition:
-            select.is:
-              id: wifi_status
-              options: ["Off"]
-          then:
-            - delay: 500ms # Give state time to publish before the link drops
-            - wifi.disable:
-          else:
-            - wifi.enable:
-            - script.execute: set_robot_wifi_status
+      - wifi.enable:
+      - script.execute: set_robot_wifi_status
 
 interval:
   - interval: 30s
