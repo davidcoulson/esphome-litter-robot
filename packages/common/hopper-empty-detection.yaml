@@ -23,7 +23,7 @@ text_sensor:
             id(waiting_for_level) = true;
           } else if (x != "Ready") {
             id(waiting_for_level) = false;
-            if (x == "Disabled" || x == "Not connected")
+            if (x == "Disabled" || x == "Fault")
               id(hopper_empty).publish_state(false);
           }
           id(update_hopper_status)->execute();

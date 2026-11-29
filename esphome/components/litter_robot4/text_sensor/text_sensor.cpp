@@ -91,7 +91,7 @@ void LitterRobot4HopperStatusTextSensor::setup() {
         this->publish_state("Ready");
         break;
       case LITTER_HOPPER_NOT_CONNECTED:
-        this->publish_state("Not connected");
+        this->publish_state("Fault");  // code 0x30, seen right after a dispense start
         break;
       default:
         switch ((value >> 8)) {
