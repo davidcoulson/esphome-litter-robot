@@ -1,5 +1,6 @@
 #include "visit_queue.h"
 
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 
@@ -22,7 +23,8 @@ void VisitQueue::setup() {
   // Change the key if State's layout changes: an old blob must not be read as the new struct.
   // The capacity is part of the layout, so a non-default capacity has its own key.
   const bool legacy = CAPACITY == LEGACY_CAPACITY;
-  const std::string key = legacy ? std::string(LEGACY_KEY) : str_sprintf("%s_%u", LEGACY_KEY, (unsigned) CAPACITY);
+  char key[24];
+  snprintf(key, sizeof(key), legacy ? "%s" : "%s_%u", LEGACY_KEY, (unsigned) CAPACITY);
   this->pref_ = global_preferences->make_preference<State>(fnv1_hash(key));
   if (!this->pref_.load(&this->state_)) {
     // memset, not State{}: a large State as a temporary would sit on the loop task's stack.
