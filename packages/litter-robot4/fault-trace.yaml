@@ -1,0 +1,34 @@
+# Fault trace: when the robot reports a fault, send the last frames between the ESP and the
+# robot's controller (PIC) to Home Assistant as an esphome.lr4_fault_trace event, so you can see
+# what the controller was doing before it failed. A button sends the same trace on demand.
+#
+# The frames are kept in RAM (PSRAM when the board has it), so a reboot clears them, and the
+# event is lost if Home Assistant is not connected when the fault happens.
+#
+# Include it after the LR4 default package. Each event has robot, fault (the code, 0 when sent
+# from the button) and trace: one line per frame, oldest first, e.g. "-12.345 P W 35=0001" =
+# seconds ago, sender (P = PIC, E = ESP), operation (R read, W write, r read reply, a write ack),
+# register and value in hex.
+
+substitutions:
+  lr4_trace_frames: "64"  # 12 bytes each; raise it on boards with PSRAM
+
+litter_robot4:
+  id: my_litter_robot4
+  trace_frames: ${lr4_trace_frames}
+  on_trace:
+    - homeassistant.event:
+        event: esphome.lr4_fault_trace
+        data:
+          robot: ${serial}
+          fault: !lambda "return to_string(fault);"
+          trace: !lambda "return trace;"
+
+button:
+  - platform: template
+    id: send_controller_trace
+    name: "Send Controller Trace"
+    icon: "mdi:transit-connection-variant"
+    entity_category: diagnostic
+    on_press:
+      - lambda: "id(my_litter_robot4).send_trace();"

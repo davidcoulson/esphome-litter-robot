@@ -13,6 +13,51 @@ static const char *reg_name(Register reg, char *buf, size_t buf_size) {
   return buf;
 }
 
+void LitterRobot4Component::setup() {
+  if (this->trace_size_ == 0)
+    return;
+  RAMAllocator<TraceEntry> allocator;  // PSRAM first, internal RAM if there is none
+  this->trace_buf_ = allocator.allocate(this->trace_size_);
+  if (this->trace_buf_ == nullptr) {
+    ESP_LOGW(TAG, "No memory for a %u-frame trace, trace off", this->trace_size_);
+    this->trace_size_ = 0;
+  }
+}
+
+void LitterRobot4Component::trace_(Direction dir, Operation op, Register reg, uint16_t value) {
+  if (this->trace_buf_ == nullptr)
+    return;
+  this->trace_buf_[this->trace_head_] = TraceEntry{millis(), value, static_cast<uint8_t>(dir), static_cast<uint8_t>(op),
+                                                   static_cast<uint8_t>(reg)};
+  this->trace_head_ = (this->trace_head_ + 1) % this->trace_size_;
+  if (this->trace_count_ < this->trace_size_)
+    this->trace_count_++;
+}
+
+// One line per frame, oldest first: "-12.345 P W 35=0001" = seconds ago, sender (P = PIC, E = ESP),
+// operation (R read, W write, r read reply, a write ack), register and value in hex.
+void LitterRobot4Component::send_trace(uint16_t fault) {
+  static const char OPS[] = "?RWra";
+  if (this->trace_buf_ == nullptr) {
+    ESP_LOGW(TAG, "Trace is off (trace_frames: 0)");
+    return;
+  }
+  std::string out;
+  out.reserve(this->trace_count_ * 20);
+  const uint32_t now = millis();
+  const uint16_t start = (this->trace_head_ + this->trace_size_ - this->trace_count_) % this->trace_size_;
+  for (uint16_t i = 0; i < this->trace_count_; i++) {
+    const TraceEntry &e = this->trace_buf_[(start + i) % this->trace_size_];
+    const uint32_t ago = now - e.ms;
+    char line[40];
+    snprintf(line, sizeof(line), "-%u.%03u %c %c %02X=%04X\n", (unsigned) (ago / 1000), (unsigned) (ago % 1000),
+             e.dir == DIR_FROM_PIC ? 'P' : 'E', e.op <= OP_WRITE_ACK ? OPS[e.op] : '?', e.reg, e.value);
+    out += line;
+  }
+  ESP_LOGI(TAG, "Sending trace of %u frames (fault 0x%02X)", this->trace_count_, fault);
+  this->on_trace_callback_.call(out, fault);
+}
+
 void LitterRobot4Component::loop() {
   bool frame_processed = false;
   while (!frame_processed && this->available()) {
@@ -22,7 +67,10 @@ void LitterRobot4Component::loop() {
   this->check_timeouts_();
 }
 
-void LitterRobot4Component::dump_config() { ESP_LOGCONFIG(TAG, "Litter Robot 4:"); }
+void LitterRobot4Component::dump_config() {
+  ESP_LOGCONFIG(TAG, "Litter Robot 4:");
+  ESP_LOGCONFIG(TAG, "  Trace: %u frames", this->trace_size_);
+}
 
 void LitterRobot4Component::add_poll_register(Register reg) {
   if (!this->is_poll_register_(reg))
@@ -102,6 +150,7 @@ void LitterRobot4Component::send_frame_(Operation op, Register reg, uint16_t val
                                  FRAME_TERMINATOR};
 
   this->write_array(frame, FRAME_LENGTH);
+  this->trace_(DIR_FROM_ESP, op, reg, value);
 }
 
 bool LitterRobot4Component::parse_byte_(uint8_t byte) {
@@ -118,6 +167,8 @@ bool LitterRobot4Component::parse_byte_(uint8_t byte) {
       uint8_t sum = dir + op + this->rx_buf_[2] + this->rx_buf_[3] + this->rx_buf_[4];
       if (sum == this->rx_buf_[5]) {
         uint16_t value = (static_cast<uint16_t>(this->rx_buf_[3]) << 8) | this->rx_buf_[4];
+        this->trace_(static_cast<Direction>(dir), static_cast<Operation>(op), static_cast<Register>(this->rx_buf_[2]),
+                     value);
         this->handle_frame_(static_cast<Direction>(dir), static_cast<Operation>(op),
                             static_cast<Register>(this->rx_buf_[2]), value);
         this->rx_count_ = 0;
@@ -250,6 +301,13 @@ bool LitterRobot4Component::is_poll_register_(Register reg) const {
 }
 
 void LitterRobot4Component::notify_register_update_(Register reg, uint16_t value) {
+  if (reg == REG_FAULT_CODE) {
+    if (value != FAULT_CLEAR && value != this->last_fault_ && this->trace_buf_ != nullptr) {
+      // Wait a moment so the trace also shows what the PIC did right after the fault.
+      this->set_timeout("fault_trace", 2000, [this, value] { this->send_trace(value); });
+    }
+    this->last_fault_ = value;
+  }
   if (reg == REG_PANEL_LOCKOUT) {
     // Lockout frames during a bypass are transient; report the user-facing state so the switch doesn't flicker.
     if (this->lockout_bypass_pops_ == 0) {

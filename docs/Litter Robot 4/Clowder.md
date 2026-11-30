@@ -41,7 +41,9 @@ id(clowder_queue).open(slot, rssi, weight_lb);   // slot 1 = first name; 0 = cat
   `clowder_ack` action), and resends it every minute and whenever Home Assistant connects.
   A visit made while Home Assistant is down is counted, at the right time, when it is back.
 - Up to 16 visits wait in the queue. If more pile up, the oldest is dropped and a warning is
-  logged.
+  logged. Set the substitution `clowder_queue_size` (1 to 255, about 24 bytes of RAM each) to
+  keep more on a board with RAM to spare; the first boot after a change moves the queued visits
+  across.
 - A visit with no cat identified is sent with slot 0 and also counted on the robot's own
   **Unidentified Visits** sensor (this robot only; Clowder's **Unidentified visits** sensor
   counts them across all robots).

@@ -1,4 +1,5 @@
 // g++ -std=c++17 -I esphome/components/visit_queue tests/visit_queue/queue_test.cpp -o /tmp/vq && /tmp/vq
+// Also run with -DVISIT_QUEUE_CAPACITY=128 and -DVISIT_QUEUE_CAPACITY=4 (the migrate cases differ).
 #include "queue.h"
 #include <cassert>
 #include <cstdio>
@@ -66,15 +67,15 @@ int main() {
   for (int i = 0; i < CAPACITY; i++)
     assert(!open(s, 0, -80, 9.0f, 0, i, NONE, &out));
   assert(open(s, 3, -50, 9.0f, 0, 99, NONE, &out));
-  assert(s.count == CAPACITY && s.recs[0].id == 2 && s.recs[CAPACITY - 1].id == 17 && s.next_id == 18);
-  assert(s.unidentified == 16);
+  assert(s.count == CAPACITY && s.recs[0].id == 2 && s.recs[CAPACITY - 1].id == CAPACITY + 1u);
+  assert(s.next_id == CAPACITY + 2u && s.unidentified == CAPACITY);
 
   // after_boot: no verdict will come for a pending record, so it becomes final as it is (Review Focus 2)
   s = fresh();
   open(s, 4, -52, 11.46f, 1000, 10, NONE, &out);
   after_boot(s);
   assert(s.recs[0].final_ && s.recs[0].waste == PENDING && s.recs[0].uptime_s == UNKNOWN_UPTIME);
-  s.count = 200;  // corrupt flash content must not index past the array
+  s.count = 255;  // corrupt flash content must not index past the array
   after_boot(s);
   assert(s.count == 0);
 
@@ -108,5 +109,21 @@ int main() {
   assert(age(a, 1060, 530) == -1);
   a.time = 1000;
   assert(age(a, 0, 530) == -1);
-  puts("ok");
+  // migrate: a 16-record queue moves across with its epoch and ids; a smaller queue keeps the newest
+  LegacyState old{};
+  old.epoch = 77; old.next_id = 41; old.unidentified = 5; old.count = LEGACY_CAPACITY;
+  for (uint8_t i = 0; i < LEGACY_CAPACITY; i++) {
+    old.recs[i].id = 25 + i;
+    old.recs[i].final_ = true;
+  }
+  State m{};
+  const uint8_t kept = LEGACY_CAPACITY < CAPACITY ? LEGACY_CAPACITY : CAPACITY;
+  assert(migrate(old, m) == kept && m.count == kept);
+  assert(m.epoch == 77 && m.next_id == 41 && m.unidentified == 5);
+  assert(m.recs[0].id == 25u + LEGACY_CAPACITY - kept && m.recs[kept - 1].id == 40);
+  init(m, 1);  // already has an epoch: unchanged
+  assert(m.epoch == 77);
+  old.count = 200;  // corrupt: nothing comes across, but the epoch and ids do
+  assert(migrate(old, m) == 0 && m.count == 0 && m.next_id == 41);
+  printf("ok (capacity %u)\n", CAPACITY);
 }

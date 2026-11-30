@@ -55,6 +55,7 @@ class VisitQueue : public Component {
   void save_();
   void emit_(const Record &r);
   void tick_();
+  void resend_some_();
 
   State state_{};
   ESPPreferenceObject pref_;
@@ -62,6 +63,8 @@ class VisitQueue : public Component {
   uint32_t max_pending_s_{2700};
   uint32_t uptime_s_{0};
   int8_t early_{NONE};
+  uint32_t resend_after_{0};
+  bool resending_{false};
   CallbackManager<void(const Outgoing &)> on_record_callback_;
 };
 

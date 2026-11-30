@@ -8,6 +8,7 @@ CODEOWNERS = []
 CONF_CATS = "cats"
 CONF_MAX_PENDING = "max_pending"
 CONF_ON_RECORD = "on_record"
+CONF_CAPACITY = "capacity"
 MAX_CATS = 6
 
 visit_queue_ns = cg.esphome_ns.namespace("visit_queue")
@@ -33,6 +34,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_CATS): _cats,
         # Longer than any WasteSense timeout: after this a pending visit is sent without a verdict.
         cv.Optional(CONF_MAX_PENDING, default="45min"): cv.positive_time_period_seconds,
+        # Visits kept until Home Assistant acknowledges them; ~24 bytes of RAM and flash each.
+        # Changing it moves the queue to a new flash slot (queued visits come across once).
+        cv.Optional(CONF_CAPACITY, default=16): cv.int_range(min=1, max=255),
         cv.Optional(CONF_ON_RECORD): automation.validate_automation({}),
     }
 ).extend(cv.COMPONENT_SCHEMA)
@@ -43,6 +47,7 @@ async def to_code(config):
     await cg.register_component(var, config)
     for name in config[CONF_CATS]:
         cg.add(var.add_cat(name))
+    cg.add_define("VISIT_QUEUE_CAPACITY", config[CONF_CAPACITY])
     cg.add(var.set_max_pending_s(config[CONF_MAX_PENDING]))
     for conf in config.get(CONF_ON_RECORD, []):
         await automation.build_callback_automation(

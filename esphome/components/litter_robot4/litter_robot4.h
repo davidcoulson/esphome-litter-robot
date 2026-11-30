@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
 #include "esphome/components/uart/uart.h"
 #include "esphome/core/component.h"
@@ -195,6 +196,15 @@ uint16_t night_light_mode_value(const char *name);
 uint16_t panel_brightness_value(const char *name);
 const char *format_register_value(Register reg, uint16_t value, char *buf, size_t buf_size);
 
+// One frame on the ESP<->PIC link, for the fault trace.
+struct TraceEntry {
+  uint32_t ms;
+  uint16_t value;
+  uint8_t dir;
+  uint8_t op;
+  uint8_t reg;
+};
+
 struct PendingOperation {
   Operation op{};
   Register reg{};
@@ -203,6 +213,7 @@ struct PendingOperation {
 
 class LitterRobot4Component final : public uart::UARTDevice, public Component {
  public:
+  void setup() override;
   void loop() override;
   void dump_config() override;
   void queue_register_read(Register reg) { this->push_queue_(OP_READ, reg, 0); }
@@ -219,6 +230,14 @@ class LitterRobot4Component final : public uart::UARTDevice, public Component {
     this->on_register_update_callback_.add(std::forward<F>(callback));
   }
 
+  // Frames kept for the fault trace; 0 = off. Allocated in PSRAM when the board has it.
+  void set_trace_size(uint16_t frames) { this->trace_size_ = frames; }
+  // Hand the kept frames to the on_trace automations. fault = the code that set it off, 0 = asked for.
+  void send_trace(uint16_t fault = 0);
+  template<typename F> void add_on_trace_callback(F &&callback) {
+    this->on_trace_callback_.add(std::forward<F>(callback));
+  }
+
  protected:
   void send_frame_(Operation op, Register reg, uint16_t value);
   bool parse_byte_(uint8_t byte);
@@ -231,6 +250,7 @@ class LitterRobot4Component final : public uart::UARTDevice, public Component {
   void pop_queue_();
   void check_timeouts_();
   bool is_poll_register_(Register reg) const;
+  void trace_(Direction dir, Operation op, Register reg, uint16_t value);
 
   uint8_t rx_buf_[FRAME_LENGTH];
   uint8_t rx_count_{0};
@@ -241,6 +261,10 @@ class LitterRobot4Component final : public uart::UARTDevice, public Component {
   uint8_t pending_attempts_{0};
 
   LazyCallbackManager<void(Register, uint16_t)> on_register_update_callback_;
+  CallbackManager<void(const std::string &, uint16_t)> on_trace_callback_;
+  TraceEntry *trace_buf_{nullptr};
+  uint16_t trace_size_{0}, trace_head_{0}, trace_count_{0};
+  uint16_t last_fault_{FAULT_CLEAR};
   StaticVector<Register, MAX_POLL_REGISTERS> poll_registers_;
 
   bool pic_ready_{false};

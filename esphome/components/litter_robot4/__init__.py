@@ -26,6 +26,8 @@ LitterRobot4SyncTimeAction = litter_robot4_ns.class_(
 )
 
 CONF_LITTER_ROBOT4_ID = "litter_robot4_id"
+CONF_TRACE_FRAMES = "trace_frames"
+CONF_ON_TRACE = "on_trace"
 
 LITTER_ROBOT4_DEVICE_SCHEMA = cv.Schema(
     {
@@ -37,6 +39,11 @@ CONFIG_SCHEMA = (
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(LitterRobot4Component),
+            # Last ESP<->PIC frames kept for on_trace; 12 bytes each, in PSRAM when there is some. 0 = off.
+            cv.Optional(CONF_TRACE_FRAMES, default=64): cv.int_range(min=0, max=4096),
+            # Runs 2 s after the fault code changes to a fault, and on send_trace(). Variables:
+            # trace (one line per frame, oldest first) and fault (the code, 0 when asked for).
+            cv.Optional(CONF_ON_TRACE): automation.validate_automation({}),
         }
     )
     .extend(cv.COMPONENT_SCHEMA)
@@ -67,4 +74,12 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await uart.register_uart_device(var, config)
+    cg.add(var.set_trace_size(config[CONF_TRACE_FRAMES]))
+    for conf in config.get(CONF_ON_TRACE, []):
+        await automation.build_callback_automation(
+            var,
+            "add_on_trace_callback",
+            [(cg.std_string.operator("const").operator("ref"), "trace"), (cg.uint16, "fault")],
+            conf,
+        )
     cg.add_global(litter_robot4_ns.using)

@@ -10,6 +10,11 @@
 #     visit; slot is 1-based, 0 when the cat was not identified.
 # See docs/Litter Robot 4/Clowder.md.
 
+substitutions:
+  # Visits kept until Home Assistant acknowledges them (about 24 bytes of RAM each). Raise it on
+  # boards with RAM to spare; the first boot after a change moves the queued visits across.
+  clowder_queue_size: "16"
+
 esphome:
   # Shown as the device's model and firmware version in Home Assistant.
   project:
@@ -19,6 +24,7 @@ esphome:
 visit_queue:
   id: clowder_queue
   cats: ${clowder_cats}
+  capacity: ${clowder_queue_size}
   on_record:
     - homeassistant.event:
         event: esphome.clowder_visit

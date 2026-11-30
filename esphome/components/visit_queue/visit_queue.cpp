@@ -1,5 +1,6 @@
 #include "visit_queue.h"
 
+#include <cstring>
 #include <ctime>
 
 #include "esphome/core/log.h"
@@ -9,6 +10,8 @@ namespace visit_queue {
 
 static const char *const TAG = "visit_queue";
 static const uint32_t CLOCK_VALID = 1700000000;  // the system clock reads about 0 until a time source sets it
+static const uint8_t RESEND_BATCH = 8;            // records per second, so a long backlog can't flood the API
+static const char *const LEGACY_KEY = "visit_queue_v1";
 
 static uint32_t now_epoch() {
   const time_t now = ::time(nullptr);
@@ -17,9 +20,25 @@ static uint32_t now_epoch() {
 
 void VisitQueue::setup() {
   // Change the key if State's layout changes: an old blob must not be read as the new struct.
-  this->pref_ = global_preferences->make_preference<State>(fnv1_hash("visit_queue_v1"));
-  if (!this->pref_.load(&this->state_))
-    this->state_ = State{};
+  // The capacity is part of the layout, so a non-default capacity has its own key.
+  const bool legacy = CAPACITY == LEGACY_CAPACITY;
+  const std::string key = legacy ? std::string(LEGACY_KEY) : str_sprintf("%s_%u", LEGACY_KEY, (unsigned) CAPACITY);
+  this->pref_ = global_preferences->make_preference<State>(fnv1_hash(key));
+  if (!this->pref_.load(&this->state_)) {
+    // memset, not State{}: a large State as a temporary would sit on the loop task's stack.
+    std::memset(&this->state_, 0, sizeof(State));
+    if (!legacy) {
+      // First boot with a new capacity: bring over what the 16-record queue still held.
+      auto old_pref = global_preferences->make_preference<LegacyState>(fnv1_hash(LEGACY_KEY));
+      LegacyState old{};
+      if (old_pref.load(&old) && old.epoch != 0) {
+        ESP_LOGI(TAG, "Moved %u queued visits to the %u-record queue", migrate(old, this->state_), CAPACITY);
+        // Blank the old blob so going back to 16 starts fresh instead of resending these.
+        LegacyState blank{};
+        old_pref.save(&blank);
+      }
+    }
+  }
   init(this->state_, random_uint32());
   after_boot(this->state_);
   this->save_();
@@ -33,6 +52,7 @@ void VisitQueue::dump_config() {
 
 void VisitQueue::tick_() {
   this->uptime_s_++;
+  this->resend_some_();
   if (expire(this->state_, this->uptime_s_, this->max_pending_s_) == 0)
     return;
   ESP_LOGW(TAG, "No verdict for a visit, sending it without one");
@@ -79,10 +99,27 @@ void VisitQueue::ack(uint32_t epoch, uint32_t id) {
 }
 
 void VisitQueue::resend() {
-  // emit_ copies each record first, so an acknowledgement arriving meanwhile cannot disturb the loop.
-  const State copy = this->state_;
-  for (uint8_t i = 0; i < copy.count; i++)
-    this->emit_(copy.recs[i]);
+  this->resend_after_ = 0;
+  this->resending_ = true;
+  this->resend_some_();
+}
+
+// Ids only grow, oldest first, so "after the last id sent" survives acks and new visits between batches.
+void VisitQueue::resend_some_() {
+  if (!this->resending_)
+    return;
+  uint8_t sent = 0;
+  for (uint8_t i = 0; i < this->state_.count; i++) {
+    if (this->state_.recs[i].id <= this->resend_after_)
+      continue;
+    if (sent == RESEND_BATCH)
+      return;
+    const Record r = this->state_.recs[i];
+    this->resend_after_ = r.id;
+    this->emit_(r);
+    sent++;
+  }
+  this->resending_ = false;
 }
 
 std::string VisitQueue::hello_cats() const {

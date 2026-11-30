@@ -7,7 +7,13 @@
 namespace esphome {
 namespace visit_queue {
 
-static const uint8_t CAPACITY = 16;
+// Set per device by the capacity option (codegen define). 16 is the layout older firmware saved.
+#ifndef VISIT_QUEUE_CAPACITY
+#define VISIT_QUEUE_CAPACITY 16
+#endif
+static const uint8_t LEGACY_CAPACITY = 16;
+static const uint8_t CAPACITY = VISIT_QUEUE_CAPACITY;
+static_assert(VISIT_QUEUE_CAPACITY >= 1 && VISIT_QUEUE_CAPACITY <= 255, "count is a uint8_t");
 static const uint32_t UNKNOWN_UPTIME = 0xFFFFFFFF;
 enum Waste : uint8_t { PENDING = 0, FECES = 1, URINE = 2 };
 static const int8_t NONE = -1;  // no verdict arrived ahead of the weight report
@@ -23,13 +29,29 @@ struct Record {
   bool final_;
 };
 
-struct State {
+template<uint8_t N> struct StateN {
   uint32_t epoch;  // 0 = never initialised
   uint32_t next_id;
   uint32_t unidentified;
   uint8_t count;
-  Record recs[CAPACITY];  // oldest first
+  Record recs[N];  // oldest first
 };
+using State = StateN<CAPACITY>;
+using LegacyState = StateN<LEGACY_CAPACITY>;
+
+// Move a queue saved in the 16-record layout into this one. If this one is smaller, the
+// newest records are kept. Returns how many records came across.
+inline uint8_t migrate(const LegacyState &old, State &s) {
+  s.epoch = old.epoch;
+  s.next_id = old.next_id;
+  s.unidentified = old.unidentified;
+  const uint8_t n = old.count > LEGACY_CAPACITY ? 0 : old.count;
+  const uint8_t skip = n > CAPACITY ? n - CAPACITY : 0;
+  s.count = n - skip;
+  for (uint8_t i = 0; i < s.count; i++)
+    s.recs[i] = old.recs[i + skip];
+  return s.count;
+}
 
 // Give a blank State its epoch: 1..0x7FFFFFFF, because Home Assistant sends it back in a
 // signed 32-bit action variable.
