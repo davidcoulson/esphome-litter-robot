@@ -16,6 +16,7 @@ The LR4 mainboard contains two microcontrollers plus a satellite board:
 
 - UART1, 256000 baud, no flow control.
 - ESP32 pins: TX = GPIO19, RX = GPIO5.
+- ESP32 GPIO17 goes straight to a PIC pin with no pull resistor on the board, and the PIC only starts (lights, buttons) if that line reads high at power-up. If you remove or replace the ESP32 module, fit a 10 kΩ pull-up from the GPIO17 pad to 3.3 V. Left floating, the PIC may or may not boot. Tied low, the robot stays dark and the buttons do nothing. Seen on a PIC mainboard; not checked on the STM revision.
 
 ## 3. Serial Frame Format
 
