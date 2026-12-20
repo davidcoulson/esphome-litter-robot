@@ -1,9 +1,12 @@
 # Sensirion SGP41 VOC and NOx index on the same I2C bus as the BME688 (address
 # 0x59). It samples every second internally; the readings are taken every 10 s
 # and Home Assistant gets their 120 s average, like the BME688's pace. Uses the
-# BME688's temperature and humidity for compensation, so it needs the WasteSense firmware.
+# BME688's temperature and humidity for compensation, so it needs the WasteSense firmware
+# (BSEC2) or packages/litter-robot4/bme688-no-bsec.yaml.
 sensor:
   - platform: sgp4x
+    # The id lets WasteSense run on the SGP41 (waste_sense_sensor_id: sgp41).
+    id: sgp41
     i2c_id: i2c_bus
     update_interval: 10s
     voc_index:

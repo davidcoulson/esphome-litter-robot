@@ -60,8 +60,31 @@ Both share the BME688's I2C bus (GPIO13/14 via J5, 3.3 V and GND from J7), so th
 | Sensor | Package | What it adds |
 |---|---|---|
 | Sensirion **SGP41** (0x59) | `packages/litter-robot4/voc-nox.yaml` | VOC Index and NOx Index, compensated with the BME688's temperature and humidity. Daisy-chains off the BME688 with a STEMMA QT / Qwiic cable. [Wiring and photos](docs/Litter%20Robot%204/WasteSense%20Install.md#voc-and-nox-index-optional-sgp41). |
-| SGP41 + WasteSense | `packages/litter-robot4/voc-compare.yaml` | Data collection only: per visit, publishes the WasteSense verdict next to how far the SGP41 and BME688 VOC readings rose, to judge whether the SGP41 could confirm or correct the verdict. |
+| SGP41 + WasteSense | `packages/litter-robot4/voc-compare.yaml` | Data collection only: per visit, publishes the WasteSense verdict next to how far the SGP41 and BME688 VOC readings rose, to judge whether the SGP41 could confirm or correct the verdict. The first results are under [WasteSense without BSEC2](#-wastesense-without-bsec2-experimental). |
 | **VL53L1X** time-of-flight (e.g. TOF400C) | `packages/litter-robot4/litter-depth.yaml` | Litter Distance and litter depth, after a two-point calibration. Untested on a real robot. [Details](docs/Litter%20Robot%204/WasteSense%20Install.md#litter-depth-experimental). |
+
+### 🧪 WasteSense without BSEC2 (experimental)
+
+Bosch's BSEC2 library is closed and only built for some chips; it has no build for the ESP32-S31, for example. [`packages/litter-robot4/bme688-no-bsec.yaml`](packages/litter-robot4/bme688-no-bsec.yaml) runs the BME688 on ESPHome's open-source `bme680` driver instead. Use it in place of the `bme68x_bsec2_i2c` and `bme68x_bsec2` sections of `litter-robot4-waste-sense.yaml`, and keep the rest. It brings its own copy of the driver, because ESPHome's reads the BME688's gas wrongly until [esphome/esphome#24603](https://github.com/esphome/esphome/pull/24603) is released.
+
+You get temperature, humidity, pressure and gas resistance, but not BSEC2's IAQ, CO2 or breath VOC. WasteSense then needs another input. Set one pair in your config's own `substitutions:`:
+
+```yaml
+substitutions:
+  # The BME688's gas reading:
+  voc_sensor_id: bme688_voc
+  waste_sense_sensor_id: bme688
+  # or the SGP41's VOC Index (also include packages/litter-robot4/voc-nox.yaml):
+  # voc_sensor_id: sgp_voc_index
+  # waste_sense_sensor_id: sgp41
+```
+
+Neither is proven yet:
+
+- **SGP41 VOC Index:** in about 230 visits of `voc-compare.yaml` data, the SGP41 rose enough to call feces on only about a third of the visits BSEC2 called feces, and on about 6% of its urine visits. Its index adapts to the room, so a rise to twice the baseline isn't a good feces test.
+- **BME688 gas:** WasteSense watches the gas reading's conductance (1/resistance), which is what BSEC2's breath VOC is built from, with the same "rise to twice the idle baseline" rule. It's on trial on one robot, so the threshold isn't tuned yet.
+
+To fit an ESP32-S31 in place of the WROOM-32E, see [ESP32-S31 Module Swap](docs/Litter%20Robot%204/ESP32-S31%20Module%20Swap.md).
 
 ### 🔒 Safer install and operation
 

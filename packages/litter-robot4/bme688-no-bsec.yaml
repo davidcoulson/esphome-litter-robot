@@ -1,0 +1,65 @@
+# The BME688 on ESPHome's open-source bme680 driver instead of Bosch's closed BSEC2 library,
+# for chips BSEC2 has no build for (e.g. the ESP32-S31) or to save the heap BSEC2 uses.
+# It replaces the bme68x_bsec2_i2c and bme68x_bsec2 sections of litter-robot4-waste-sense.yaml;
+# keep that file's i2c bus. There is no IAQ, CO2 or breath VOC: those come from BSEC2.
+#
+# WasteSense needs an input. In your own config's substitutions, pick one:
+#   BME688 gas:      voc_sensor_id: bme688_voc     waste_sense_sensor_id: bme688
+#   SGP41 VOC Index: voc_sensor_id: sgp_voc_index  waste_sense_sensor_id: sgp41
+#                    (also include packages/litter-robot4/voc-nox.yaml)
+# Both are less proven than BSEC2; see the README before choosing.
+substitutions:
+  # Self-heating correction, tuned per board (Adafruit BME688: about -2.78).
+  bme_temp_offset: "0.0"
+  bme_address: "0x77"
+
+# ESPHome's bme680 driver reads the BME688's gas wrong until esphome/esphome#24603 is released;
+# this repository carries the fixed driver.
+# shortcut: pinned to the tag that added it, bump when the driver changes; drop once ESPHome has the fix.
+external_components:
+  - source:
+      type: git
+      url: https://github.com/davidcoulson/esphome-litter-robot.git
+      ref: djc-2026.12.20.01
+    components: [bme680]
+
+sensor:
+  # The ids match the BSEC2 sensors', so voc-nox.yaml's compensation finds them.
+  - platform: bme680
+    id: bme688
+    address: ${bme_address}
+    update_interval: 10s
+    temperature:
+      id: temperature
+      name: "Temperature"
+      filters:
+        - offset: ${bme_temp_offset}
+        - throttle_average: 120s
+    humidity:
+      id: humidity
+      name: "Humidity"
+      filters:
+        - throttle_average: 120s
+    pressure:
+      id: pressure
+      name: "Pressure"
+      filters:
+        - throttle_average: 120s
+    # Unfiltered for WasteSense; Home Assistant gets the 120 s average below.
+    gas_resistance:
+      id: bme688_gas_raw
+      internal: true
+  - platform: copy
+    source_id: bme688_gas_raw
+    name: "Gas Resistance"
+    filters:
+      - throttle_average: 120s
+  # WasteSense input: conductance, which rises with VOCs as the resistance falls, so its
+  # "rise to N times the idle baseline" rule works as it does on BSEC2's breath VOC.
+  - platform: copy
+    source_id: bme688_gas_raw
+    id: bme688_voc
+    internal: true
+    unit_of_measurement: "1/MΩ"
+    filters:
+      - lambda: "return x > 0.0f ? 1e6f / x : NAN;"

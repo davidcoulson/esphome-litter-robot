@@ -13,11 +13,12 @@ esphome:
     name: Joseph DiGiovanni.Litter Robot 4
     version: ${version}
 
+# A list, so other packages' external_components (e.g. bme688-no-bsec.yaml) add to it instead of replacing it.
 external_components:
-  source:
-    type: git
-    url: https://github.com/davidcoulson/esphome-litter-robot.git
-    ref: ${fork_ref}
+  - source:
+      type: git
+      url: https://github.com/davidcoulson/esphome-litter-robot.git
+      ref: ${fork_ref}
 
 packages:
   sleep_schedule: !include sleep-schedule.yaml
