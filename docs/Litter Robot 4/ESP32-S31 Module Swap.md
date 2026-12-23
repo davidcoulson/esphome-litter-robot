@@ -60,3 +60,11 @@ i2c:
 - The firmware prints nothing on UART0 once it's running, so read logs over the API (`esphome logs`, or the dashboard).
 - If the dashboard keeps trying the old module's address for OTA updates, set `wifi: use_address:` to the S31's own address.
 - With 16 MB of PSRAM you can raise `clowder_queue_size` and `lr4_trace_frames` well past their defaults (128 and 512 work).
+
+## Power for add-on boards
+
+J1, the wiring-harness connector, carries 15 V. On the top row, counting from the left with the connector viewed from the back, the 2nd pin is GND and the 3rd is 15 V. These positions were measured with a meter; there is no official J1 pinout.
+
+- Step the 15 V down with a buck converter before feeding an add-on board. An LTE modem needs about 2 A peaks at 5 V.
+- How much current this rail can spare, and whether it also feeds the drum motor, has not been checked.
+- Tie the add-on's ground to J1's GND so UART lines share a ground with the module.
