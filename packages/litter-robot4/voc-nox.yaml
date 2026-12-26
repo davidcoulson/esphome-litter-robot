@@ -14,6 +14,8 @@ sensor:
       name: "VOC Index"
       filters:
         - throttle_average: 120s
+      on_raw_value:
+        - lambda: "id(sgp_voc_raw).publish_state(x);"
     nox_index:
       id: sgp_nox_index
       name: "NOx Index"
@@ -22,3 +24,9 @@ sensor:
     compensation:
       humidity_source: humidity
       temperature_source: temperature
+  # Unaveraged VOC index for WasteSense (voc_sensor_id: sgp_voc_raw): the 120 s average
+  # smooths a visit's spike away before WasteSense's 2-minute window closes.
+  - platform: template
+    id: sgp_voc_raw
+    internal: true
+    update_interval: never

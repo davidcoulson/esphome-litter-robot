@@ -5,7 +5,7 @@
 #
 # WasteSense needs an input. In your own config's substitutions, pick one:
 #   BME688 gas:      voc_sensor_id: bme688_voc     waste_sense_sensor_id: bme688
-#   SGP41 VOC Index: voc_sensor_id: sgp_voc_index  waste_sense_sensor_id: sgp41
+#   SGP41 VOC Index: voc_sensor_id: sgp_voc_raw    waste_sense_sensor_id: sgp41
 #                    (also include packages/litter-robot4/voc-nox.yaml)
 # Both are less proven than BSEC2; see the README before choosing.
 substitutions:

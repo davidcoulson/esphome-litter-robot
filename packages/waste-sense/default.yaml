@@ -151,9 +151,13 @@ sensor:
               id(voc_baseline) += ${feces_voc_baseline_alpha} * (x - id(voc_baseline));
             return;
           }
-          const float baseline = id(voc_baseline);
-          if (isnan(baseline))
+          // No idle baseline (a cat back during or just after a cycle): start from this reading,
+          // so only a rise during the visit counts, not the cycle's own VOCs.
+          if (isnan(id(voc_baseline))) {
+            id(voc_baseline) = x;
             return;
+          }
+          const float baseline = id(voc_baseline);
           float threshold = baseline * (${feces_voc_ratio} - 1.0f);
           // 5 is the stock threshold; 10 halves it, 1 multiplies it by 5.
           const float sensitivity = id(odor_control_sensitivity).state / 5.0f;

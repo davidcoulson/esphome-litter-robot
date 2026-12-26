@@ -75,7 +75,7 @@ substitutions:
   voc_sensor_id: bme688_voc
   waste_sense_sensor_id: bme688
   # or the SGP41's VOC Index (also include packages/litter-robot4/voc-nox.yaml):
-  # voc_sensor_id: sgp_voc_index
+  # voc_sensor_id: sgp_voc_raw
   # waste_sense_sensor_id: sgp41
 ```
 
