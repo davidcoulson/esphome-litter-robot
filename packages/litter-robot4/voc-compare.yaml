@@ -9,6 +9,13 @@
 #   packages:
 #     voc_compare: !include packages/litter-robot4/voc-compare.yaml
 
+substitutions:
+  # The BME688 reading for the third column: WasteSense's input by default (BSEC2's breath VOC).
+  # A robot whose WasteSense runs on the SGP41 sets the BME688's own sensor and unit instead,
+  # e.g. bme688_voc and "1/MΩ".
+  vc_bme_sensor_id: ${voc_sensor_id}
+  vc_bme_unit: "ppm"
+
 globals:
   - id: vc_open
     type: bool
@@ -27,7 +34,7 @@ globals:
   - id: vc_peak_ms
     type: uint32_t
     restore_value: no
-  # start and peak for: SGP41 VOC index, SGP41 NOx index, BME688 VOC (ppm)
+  # start and peak for: SGP41 VOC index, SGP41 NOx index, BME688 (vc_bme_sensor_id)
   - id: vc_start
     type: std::array<float, 3>
     restore_value: no
@@ -62,7 +69,7 @@ sensor:
     id: vc_bme_voc_rise
     name: "Visit BME688 VOC Rise"
     icon: "mdi:chart-bell-curve"
-    unit_of_measurement: "ppm"
+    unit_of_measurement: ${vc_bme_unit}
     accuracy_decimals: 2
     force_update: true
     update_interval: never
@@ -79,7 +86,7 @@ interval:
       - lambda: |-
           if (!id(vc_open))
             return;
-          const float now[3] = {id(sgp_voc_index).get_raw_state(), id(sgp_nox_index).get_raw_state(), id(${voc_sensor_id}).state};
+          const float now[3] = {id(sgp_voc_index).get_raw_state(), id(sgp_nox_index).get_raw_state(), id(${vc_bme_sensor_id}).state};
           for (int i = 0; i < 3; i++) {
             if (isnan(now[i]))
               continue;
@@ -105,7 +112,7 @@ script:
           const float voc = id(vc_peak)[0] - id(vc_start)[0], nox = id(vc_peak)[1] - id(vc_start)[1],
                       bme = id(vc_peak)[2] - id(vc_start)[2];
           const float peak_s = (id(vc_peak_ms) - id(vc_start_ms)) / 1000.0f;
-          ESP_LOGI("voc_compare", "Visit %s: SGP41 VOC +%.0f after %.0f s, NOx +%.0f; BME688 VOC +%.2f ppm (window %.0f s)",
+          ESP_LOGI("voc_compare", "Visit %s: SGP41 VOC +%.0f after %.0f s, NOx +%.0f; BME688 +%.2f ${vc_bme_unit} (window %.0f s)",
                    verdict, voc, peak_s, nox, bme, (millis() - id(vc_start_ms)) / 1000.0f);
           id(vc_sgp_voc_rise).publish_state(voc);
           id(vc_sgp_voc_peak_time).publish_state(isnan(voc) ? NAN : peak_s);
